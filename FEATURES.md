@@ -50,8 +50,10 @@ The first screen. Two tabs, **Rooms** and **Teams**, laid side by side.
   matches an existing live room or team code asks whether to create anyway or
   join that one instead. — `confirmNameIsNotACode`
 - **Live rooms list.** Open rooms that aren't deleted and had activity (a
-  stamp, edit or creation) in the last 3 days, newest first. Listed by public
-  id, so the lobby never reveals a room's code. Tap to watch results. Rooms
+  stamp, edit or creation) in the last 3 days, newest first. The database
+  returns only those rooms, so the download stays small however many rooms
+  ever existed. Listed by public id, so the lobby never reveals a room's code.
+  Tap to watch results. Rooms
   with hidden results show greyed out as "Hidden" and can't be opened.
   Refreshes every 20 s while the tab is visible. — `fetchRoomList`,
   `renderRoomList`
@@ -248,7 +250,7 @@ The first screen. Two tabs, **Rooms** and **Teams**, laid side by side.
 | `rooms/CODE/meta` | Name, created time, deleted, split timer, hidden results, team (set only when the room is created), public id (open rooms; never changes) |
 | `rooms/CODE/stamps` | The room's stamps; an edited stamp also keeps `original`, its values before the first edit |
 | `rooms/CODE/roster` | The athlete list, keyed by normalized name |
-| `roomIndex/PUBLIC_ID` | Public lobby entry for an open room; its name, deleted and hidden flags must match the room's |
+| `roomIndex/PUBLIC_ID` | Public lobby entry for an open room; its name, deleted and hidden flags must match the room's. `lastActivityAt` is set at creation and on every stamp or edit, and is indexed for the lobby query |
 | `watchCode/PUBLIC_ID` | The room code for a public id. Nobody can read it; only the database rules use it |
 | `watch/PUBLIC_ID/stamps` | Spectators' copy of an open room's stamps: type, time and athlete only. Unreadable while results are hidden |
 | `teams/CODE/meta` | Team name, created time, deleted, public list id |

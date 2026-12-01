@@ -9,7 +9,8 @@ let failed = 0;
 
 async function check(label, allowed, method, path, body) {
   const init = method === 'GET' ? {} : { method, body: JSON.stringify(body) };
-  const r = await fetch(`http://${host}/${path}.json?ns=${ns}`, init);
+  const [p, query] = path.split('?');
+  const r = await fetch(`http://${host}/${p}.json?ns=${ns}${query ? `&${query}` : ''}`, init);
   const pass = r.ok === allowed;
   if (!pass) failed++;
   const verb = method === 'GET' ? (allowed ? 'read ' : 'no-rd') : (allowed ? 'allow' : 'deny ');
@@ -27,7 +28,7 @@ const copy = s => ({ type: s.type, epoch_ms: s.epoch_ms, athlete: s.athlete });
 const openRoom = (code, watch, m = meta) => ({
   [`rooms/${code}/meta`]: { ...m, watchId: watch },
   [`watchCode/${watch}`]: code,
-  [`roomIndex/${watch}`]: m,
+  [`roomIndex/${watch}`]: { ...m, lastActivityAt: m.createdAt },
 });
 
 // Open room, in the order the app writes
@@ -61,6 +62,16 @@ await allow('stamp in it, no index or copy', 'PUT', 'rooms/BBBB/stamps/s1', stam
 await allow('give it a public id, entry and copy', 'PATCH', '', {
   'rooms/BBBB/meta/watchId': 'wB', 'watchCode/wB': 'BBBB', 'roomIndex/wB': meta, 'watch/wB/stamps/s1': copy(stamp),
 });
+
+// Lobby query: the database returns only rooms active since the cutoff
+const cutoff = now - 3 * 24 * 60 * 60 * 1000;
+await allow('create a room idle for 10 days', 'PATCH', '', openRoom('DDDD', 'wD', { ...meta, createdAt: now - 10 * 24 * 60 * 60 * 1000 }));
+const lobbyQuery = `roomIndex?orderBy=%22lastActivityAt%22&startAt=${cutoff}`;
+await canRead('lobby query for recent rooms', lobbyQuery);
+const recent = await (await fetch(`http://${host}/roomIndex.json?ns=${ns}&orderBy=%22lastActivityAt%22&startAt=${cutoff}`)).json();
+const pass = recent && recent.wA && !recent.wD;
+if (!pass) failed++;
+console.log(`${pass ? 'ok  ' : 'FAIL'} query returns recent rooms only (got: ${Object.keys(recent || {}).join(', ')})`);
 
 // Teams (team rooms are read by code and get no public id)
 const team = { name: 'Team', createdAt: now, deleted: false, indexId: 'id1' };

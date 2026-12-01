@@ -50,6 +50,7 @@
 
     "roomIndex": {
       ".read": true,
+      ".indexOn": ["lastActivityAt"],
       "$watch": {
         ".write": "newData.exists() && newData.parent().parent().child('watchCode/' + $watch).exists()",
         "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60 && newData.val() === newData.parent().parent().parent().child('rooms/' + newData.parent().parent().parent().child('watchCode/' + $watch).val() + '/meta/name').val()" },

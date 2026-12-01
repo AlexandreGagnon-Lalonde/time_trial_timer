@@ -383,15 +383,16 @@ const IDLE_CUTOFF_MS = 3 * 24 * 60 * 60 * 1000;
 function fetchRoomList() {
   // Skip while the Rooms tab isn't showing; switching to it fetches at once.
   if (document.hidden || $('lobby-rooms').classList.contains('hidden')) return;
-  fetch(`${firebaseConfig.databaseURL}/roomIndex.json`)
+  // Idle rooms (no stamp, edit or creation within the cutoff) drop off the
+  // lobby; the data stays and joining by code still works. The database does
+  // the cutting (indexed on lastActivityAt, which creation sets too), so the
+  // download is only the rooms in use, however many rooms ever existed.
+  const idleSince = Date.now() - IDLE_CUTOFF_MS;
+  fetch(`${firebaseConfig.databaseURL}/roomIndex.json?orderBy=%22lastActivityAt%22&startAt=${idleSince}`)
     .then(r => r.json())
     .then(data => {
-      const idleSince = Date.now() - IDLE_CUTOFF_MS;
       const rooms = Object.entries(data || {})
         .filter(([, r]) => r && !r.deleted)
-        // Idle rooms (no stamp and no creation within the cutoff) drop off the
-        // lobby; the data stays and joining by code still works.
-        .filter(([, r]) => Math.max(r.createdAt || 0, r.lastActivityAt || 0) >= idleSince)
         .map(([watch, r]) => ({ watch, ...r }));
       rooms.sort((a, b) => b.createdAt - a.createdAt);
       renderRoomList(rooms);
@@ -557,14 +558,16 @@ function createRoomNamed(name) {
   db.ref(`rooms/${code}/meta`).get()
     .then(snap => {
       if (snap.exists()) { createRoomNamed(name); return; } // code already taken — roll a new one
-      const entry = { name, createdAt: syncedNow(), deleted: false };
+      const createdAt = syncedNow();
+      const entry = { name, createdAt, deleted: false };
       const watchId = db.ref('watch').push().key; // public id; the code stays secret
       // Single atomic write so the room, its secret link and the lobby entry
       // can't diverge
       return db.ref().update({
         [`rooms/${code}/meta`]: { ...entry, watchId },
         [`watchCode/${watchId}`]: code,
-        [`roomIndex/${watchId}`]: entry,
+        // lastActivityAt from the start: the lobby query only sees entries with it
+        [`roomIndex/${watchId}`]: { ...entry, lastActivityAt: createdAt },
       }).then(() => goToTimer(code, name));
     })
     .catch(err => { releaseDb(); alert('Could not create room: ' + err.message); });
