@@ -4,7 +4,7 @@
 import { db, firebaseConfig } from './firebase-db.js';
 import { state } from './state.js';
 import { escapeHtml, formatStamp, formatElapsed, stampTime, stampDate } from './format.js';
-import { normAthlete, getFinishedAthletes, getAthleteIndex, getSplits } from './results.js';
+import { normAthlete, byName, getFinishedAthletes, getAthleteIndex, getSplits } from './results.js';
 import { connectDb, disconnectDb, syncedNow } from './clock.js';
 import { enableWakeLock, disableWakeLock } from './wake-lock.js';
 import { downloadCSV } from './csv.js';
@@ -329,7 +329,7 @@ function subscribeToRoom(code) {
 
   db.ref(`rooms/${code}/roster`).on('value', snap => {
     const names = Object.values(snap.val() || {}).filter(v => typeof v === 'string' && v.trim());
-    names.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    names.sort(byName); // matchRoster relies on this order
     state.roster = names;
     applyRoster();
   });
@@ -778,7 +778,7 @@ function renderTeamList() {
   const knownIds = new Set(known.map(t => t.indexId).filter(Boolean));
   const others = teamIndex
     .filter(t => !knownIds.has(t.id))
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    .sort((a, b) => byName(a.name, b.name));
   if (!known.length && !others.length) {
     $('team-list').innerHTML = '<p class="no-rooms">No teams yet.</p>';
     return;
@@ -1171,6 +1171,7 @@ function render() {
 // the roster, are still offered by substring so a finish station never loses
 // them. Typing a name that isn't in the roster adds a row to append it.
 const SUGGEST_FIELDS = [['athlete', 'athlete-suggest'], ['edit-athlete', 'edit-athlete-suggest']];
+const SUGGEST_MAX = 50;
 
 function hideSuggest(box) {
   if (box) { box.classList.add('hidden'); box.innerHTML = ''; }
@@ -1200,7 +1201,7 @@ function renderSuggestions(input, box) {
     .map(name => ({ display: name, entry: index.get(normAthlete(name)) }));
   [...index.values()]
     .filter(e => e.started && !e.finished && !rosterKeys.has(e.key) && e.key.includes(q))
-    .sort((a, b) => a.display.localeCompare(b.display, undefined, { numeric: true }))
+    .sort((a, b) => byName(a.display, b.display))
     .forEach(e => items.push({ display: e.display, entry: e }));
 
   // Only offer to add once a roster exists, so rooms that never import one
@@ -1211,10 +1212,14 @@ function renderSuggestions(input, box) {
   if (!items.length && !canAdd) return hideSuggest(box);
   if (exact && items.length === 1 && !canAdd) return hideSuggest(box);
 
-  let html = items
+  // Drawing every match is the slow part with a big list, and nobody scrolls
+  // past a few dozen names: show the first ones and ask to keep typing.
+  let html = items.slice(0, SUGGEST_MAX)
     .map(it => `<button type="button" class="suggest-item" data-name="${escapeHtml(it.display)}">` +
                `<span>${escapeHtml(it.display)}</span>${suggestBadge(it.entry)}</button>`)
     .join('');
+  const more = items.length - SUGGEST_MAX;
+  if (more > 0) html += `<div class="suggest-more">${more} more · keep typing to narrow</div>`;
   if (canAdd) {
     html += `<button type="button" class="suggest-item suggest-add" data-name="${escapeHtml(typed)}">` +
             `+ Add "${escapeHtml(typed)}" to list</button>`;

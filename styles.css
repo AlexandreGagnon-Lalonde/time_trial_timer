@@ -1088,6 +1088,14 @@ input:focus {
   transform: none;
 }
 
+/* "N more · keep typing" under a capped suggestion list; not tappable */
+.suggest-more {
+  padding: var(--sp-2) var(--sp-4);
+  font-size: 13px;
+  color: var(--text-muted);
+  background: var(--surface);
+}
+
 /* Race status next to a suggested name */
 .suggest-badge {
   flex-shrink: 0;

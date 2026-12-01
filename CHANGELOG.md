@@ -5,6 +5,7 @@ grouped by the day it shipped. Add the line in the same commit as the change.
 
 ## 2026-12-01
 
+- Athlete suggestions show the first 50 names and how many more match, so typing stays quick with long athlete lists
 - Live results show new times within about a second, instead of every 15 seconds
 - The lobby and the results screen no longer reveal a room's code, so only people given the code can time or edit in it
 - Hide results now really hides the times from spectators, not just in the app

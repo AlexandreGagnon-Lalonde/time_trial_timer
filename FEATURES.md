@@ -125,7 +125,8 @@ The first screen. Two tabs, **Rooms** and **Teams**, laid side by side.
   typed (the whole list when empty), tagged "on course" or "finished".
   Athletes on course who aren't on the list are offered by substring. Typing a
   name not on the list offers "+ Add to list". Without a list, only on-course
-  athletes are offered. — `renderSuggestions`, `addToRoster`
+  athletes are offered. At most 50 names are shown, followed by "N more · keep
+  typing to narrow". — `renderSuggestions`, `addToRoster`
 - **On-course line.** Under the clock, every athlete on course. Tap a name to
   put it in the athlete field. — `renderActiveRacers`
 - **Stamps table.** Every stamp in the room, newest first, live from all
@@ -217,6 +218,8 @@ The first screen. Two tabs, **Rooms** and **Teams**, laid side by side.
   per-frame work. — `tick`
 - **Athlete matching.** Names match regardless of case and surrounding
   spaces, so "Stephanie" and " stephanie" are one athlete. — `normAthlete`
+- **Name order.** Everywhere names are listed, numbers sort as numbers:
+  "Athlete 2" comes before "Athlete 10". — `byName`
 - **Soft deletes.** Deleting a room or team only marks it deleted, so recorded
   times are never lost by accident.
 
@@ -231,6 +234,7 @@ The first screen. Two tabs, **Rooms** and **Teams**, laid side by side.
 | Athlete list | 1000 names, 120 characters each (the 1000 is enforced by the app only) |
 | Stamp athlete and operator | 120 characters |
 | Stamp note | 600 characters |
+| Athlete suggestions shown at once | 50 |
 | Lobby and team page refresh | 20 s |
 | Spectate refresh | 1 s (results downloaded only when they changed) |
 | Lobby idle cutoff | 3 days without activity |

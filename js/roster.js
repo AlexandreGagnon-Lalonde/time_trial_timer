@@ -35,10 +35,9 @@ export function rosterKey(name) {
   return normAthlete(name).replace(/[.#$\[\]\/]/g, '_');
 }
 
-// Roster names whose start matches the (already normalized) query, sorted the
-// way the rest of the app sorts athletes. An empty query returns the whole list.
+// Roster names whose start matches the (already normalized) query, in roster
+// order. The roster is kept sorted by name (byName) as it arrives, so this
+// only filters: it runs on every keystroke. An empty query returns everything.
 export function matchRoster(roster, q) {
-  return roster
-    .filter(name => normAthlete(name).startsWith(q))
-    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  return roster.filter(name => normAthlete(name).startsWith(q));
 }

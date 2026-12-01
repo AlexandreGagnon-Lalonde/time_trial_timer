@@ -7,6 +7,11 @@ export function normAthlete(s) {
   return (s || '').trim().toLowerCase();
 }
 
+// How the app orders names everywhere: "Athlete 2" before "Athlete 10".
+// One shared collator; localeCompare with options builds a new one on every
+// comparison, which made sorting 1000 names about 13 times slower.
+export const byName = new Intl.Collator(undefined, { numeric: true }).compare;
+
 // Build the list of athletes with both a start and a finish, computing each
 // one's elapsed time from the earliest start to the first finish after it.
 export function getFinishedAthletes(list) {
@@ -33,7 +38,7 @@ export function getFinishedAthletes(list) {
       multiFinish: finishes.length > 1,
     });
   });
-  out.sort((a, b) => a.athlete.localeCompare(b.athlete, undefined, { numeric: true }));
+  out.sort((a, b) => byName(a.athlete, b.athlete));
   return out;
 }
 
