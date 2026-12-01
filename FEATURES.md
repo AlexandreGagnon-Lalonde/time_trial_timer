@@ -207,8 +207,14 @@ The first screen. Two tabs, **Rooms** and **Teams**, laid side by side.
   mark. — `copyBadgeCode`
 - **Connections.** Only operators hold a live database connection (the free
   plan allows 100 at once). The lobby, team pages and spectate screen read
-  over plain HTTPS and pause polling while the tab is hidden. — `connectDb`,
-  `disconnectDb`
+  over plain HTTPS and pause polling while the tab is hidden. Room codes are
+  checked over HTTPS too, so a wrong code never opens a connection; it opens
+  on entering a room. A one-off write from the lobby or a team page (create,
+  rename) drops it again, whether the write worked or not. — `connectDb`,
+  `disconnectDb`, `releaseDb`
+- **Clock redraws.** The clock only redraws on the timer screen, and the
+  running on-course timers only on the spectate screen; other screens do no
+  per-frame work. — `tick`
 - **Athlete matching.** Names match regardless of case and surrounding
   spaces, so "Stephanie" and " stephanie" are one athlete. — `normAthlete`
 - **Soft deletes.** Deleting a room or team only marks it deleted, so recorded

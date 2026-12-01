@@ -3,7 +3,7 @@
 // modules; this file owns the DOM and the Firebase wiring.
 import { db, firebaseConfig } from './firebase-db.js';
 import { state } from './state.js';
-import { escapeHtml, formatStamp, formatDate, formatElapsed, stampTime, stampDate } from './format.js';
+import { escapeHtml, formatStamp, formatElapsed, stampTime, stampDate } from './format.js';
 import { normAthlete, getFinishedAthletes, getAthleteIndex, getSplits } from './results.js';
 import { connectDb, disconnectDb, syncedNow } from './clock.js';
 import { enableWakeLock, disableWakeLock } from './wake-lock.js';
@@ -49,29 +49,35 @@ function indexPath() {
   return state.roomWatch ? `roomIndex/${state.roomWatch}` : null;
 }
 
+// After a one-off write from the lobby or a team page, drop the live
+// connection again (one of the free plan's 100) unless a room was entered.
+function releaseDb() {
+  if (!state.room) disconnectDb();
+}
+
 // A multi-path update entry that only exists when its path does.
 const maybe = (path, value) => (path ? { [path]: value } : {});
 
 // ── Clock display ──────────────────────────────────────────────────────────
 
+// Runs every frame, but only the timer screen (clock, hold overlay) and the
+// spectate screen (on-course timers) have anything to redraw.
 function tick() {
+  requestAnimationFrame(tick);
+  if (!state.room && !state.spectateCode) return;
   const now = new Date(syncedNow());
-  const t = formatStamp(now);
-  const d = formatDate(now);
-  const timerEl = $('clock-time');
-  const dateEl = $('date');
-  if (timerEl) timerEl.textContent = t;
-  if (dateEl) dateEl.textContent = d;
-  const holdEl = $('hold-clock');
-  if (holdEl && holdEl.parentElement.classList.contains('showing')) holdEl.textContent = t;
-  // Live "on course" timers on the spectator screen
+  if (state.room) {
+    const t = formatStamp(now);
+    $('clock-time').textContent = t;
+    const holdEl = $('hold-clock');
+    if (holdEl.parentElement.classList.contains('showing')) holdEl.textContent = t;
+  }
   if (state.spectateCode) {
     document.querySelectorAll('.oncourse-time').forEach(el => {
       const start = Number(el.dataset.start);
       if (start) el.textContent = formatElapsed(now.getTime() - start);
     });
   }
-  requestAnimationFrame(tick);
 }
 
 // ── Hold / armed overlay ─────────────────────────────────────────────────
@@ -561,7 +567,7 @@ function createRoomNamed(name) {
         [`roomIndex/${watchId}`]: entry,
       }).then(() => goToTimer(code, name));
     })
-    .catch(err => alert('Could not create room: ' + err.message));
+    .catch(err => { releaseDb(); alert('Could not create room: ' + err.message); });
 }
 
 // ── Wrong-code jail ────────────────────────────────────────────────────────
@@ -620,25 +626,27 @@ function joinRoomFromInput(inputId = 'join-code') {
     alert(`Please enter a ${ROOM_CODE_LEN}-character room code.`);
     return;
   }
-  connectDb();
-
-  db.ref(`rooms/${raw}/meta`).get()
-    .then(snap => {
-      if (!snap.exists()) {
-        // Offline fallback: trust a saved code we've been in before
+  // Looked up over plain HTTPS: the live connection (one of the free plan's
+  // 100) only opens once the code is right and goToTimer enters the room.
+  const base = firebaseConfig.databaseURL;
+  fetch(`${base}/rooms/${raw}/meta.json`)
+    .then(r => r.json())
+    .then(meta => {
+      if (!meta) {
+        // Fallback: trust a saved code we've been in before
         if (localStorage.getItem(ROOM_KEY) === raw) { goToTimer(raw); return; }
         wrongCode(`Room "${raw}" not found.`);
         return;
       }
-      if (snap.val()?.deleted) { alert(`Room "${raw}" has been deleted.`); return; }
+      if (meta.deleted) { alert(`Room "${raw}" has been deleted.`); return; }
       rightCode();
-      const { name = '', team = null } = snap.val() || {};
+      const { name = '', team = null } = meta;
       if (!team) { goToTimer(raw, name); return; }
       // A team room joined by code: pick up the team's name for the badge,
       // and adopt the team so leaving the room lands on its room list.
-      return db.ref(`teams/${team}/meta/name`).get().then(nameSnap => {
+      return fetch(`${base}/teams/${team}/meta/name.json`).then(r => r.json()).then(teamName => {
         state.team = team;
-        state.teamName = nameSnap.val() || '';
+        state.teamName = teamName || '';
         goToTimer(raw, name, team);
       });
     })
@@ -820,7 +828,7 @@ function ensureTeamIndexed(code, meta) {
       rememberTeam(code, meta.name, id);
     })
     .catch(() => {}) // retried on the next visit
-    .finally(() => { if (!state.room) disconnectDb(); });
+    .finally(releaseDb);
 }
 
 function goToTeam(code, name = '') {
@@ -874,7 +882,7 @@ function createTeamNamed(name) {
           goToTeam(code, name);
         });
     })
-    .catch(err => alert('Could not create team: ' + err.message));
+    .catch(err => { releaseDb(); alert('Could not create team: ' + err.message); });
 }
 
 function enterTeamFromInput() {
@@ -984,7 +992,7 @@ function createTeamRoomNamed(name, team) {
         [`teams/${team}/rooms/${code}`]: { name, createdAt, deleted: false },
       }).then(() => goToTimer(code, name, team));
     })
-    .catch(err => alert('Could not create room: ' + err.message));
+    .catch(err => { releaseDb(); alert('Could not create room: ' + err.message); });
 }
 
 function toggleTeamRenameField() {
@@ -1008,9 +1016,8 @@ function saveTeamName() {
     [`teams/${state.team}/meta/name`]: name,
     ...(state.teamIndexId ? { [`teamIndex/${state.teamIndexId}/name`]: name } : {}),
   })
-    // Drop the connection again unless a room was entered in the meantime
-    .then(() => { if (!state.room) disconnectDb(); })
-    .catch(err => alert('Could not rename team: ' + err.message));
+    .catch(err => alert('Could not rename team: ' + err.message))
+    .finally(releaseDb);
   updateBadge(name, state.team, 'team-badge');
   hideMenu();
 }
