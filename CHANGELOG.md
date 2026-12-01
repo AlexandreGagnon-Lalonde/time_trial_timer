@@ -5,6 +5,7 @@ grouped by the day it shipped. Add the line in the same commit as the change.
 
 ## 2026-12-01
 
+- Live results show new times within about a second, instead of every 15 seconds
 - The lobby and the results screen no longer reveal a room's code, so only people given the code can time or edit in it
 - Hide results now really hides the times from spectators, not just in the app
 - Editing a stamp keeps what it said before the first edit, shown in the edit sheet

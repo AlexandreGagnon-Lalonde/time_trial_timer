@@ -1413,6 +1413,8 @@ function showLookupResult(athlete) {
 // ── Spectate (read-only results, polled over HTTPS) ───────────────────────
 
 let spectatePollTimer = null;
+let spectateBusy = false; // a poll is still in flight: skip ticks, don't stack them
+let spectateLast = null;  // { key, data } from the last download of results
 
 // `key` is an open room's public id (watch = true) or a team room's code.
 function enterSpectate(key, name, watch = false) {
@@ -1423,10 +1425,11 @@ function enterSpectate(key, name, watch = false) {
   updateSpectateBadge(name || 'Live results');
   $('spectate-updated').textContent = 'Loading…';
   $('spectate-content').innerHTML = '';
+  spectateLast = null;
   showScreen('screen-spectate');
   fetchSpectate();
   clearInterval(spectatePollTimer);
-  spectatePollTimer = setInterval(fetchSpectate, 15000);
+  spectatePollTimer = setInterval(fetchSpectate, 1000);
   syncHistory();
 }
 
@@ -1437,6 +1440,7 @@ function leaveSpectate() {
 function exitSpectate() {
   state.spectateCode = null;
   state.spectateWatch = false;
+  spectateLast = null;
   clearInterval(spectatePollTimer);
   spectatePollTimer = null;
   if (state.team) goToTeam(state.team, state.teamName);
@@ -1449,30 +1453,46 @@ function updateSpectateBadge(name) {
   $('spectate-badge').innerHTML = escapeHtml(name);
 }
 
+// Every second, read only the room's small summary (about 100 bytes): its
+// lobby entry, or for a team room the team's entry for it. Every stamp, edit,
+// rename, hide or delete changes that summary, and only then are the results
+// downloaded again. So new finishes show within a second at almost no cost.
 function fetchSpectate() {
-  if (!state.spectateCode || document.hidden) return;
+  if (!state.spectateCode || document.hidden || spectateBusy) return;
   const code = state.spectateCode;
+  const watch = state.spectateWatch;
   const base = firebaseConfig.databaseURL;
-  // Open rooms: summary from the lobby index, then names and times from the
-  // public copy, skipped while hidden (the database would refuse it anyway).
-  // Team rooms are read by code, which team members already have.
-  const load = state.spectateWatch
-    ? fetch(`${base}/roomIndex/${code}.json`).then(r => r.json()).then(meta =>
-        meta && !meta.deleted && !meta.resultsHidden
-          ? fetch(`${base}/watch/${code}/stamps.json`).then(r => (r.ok ? r.json() : null)).then(stamps => ({ meta, stamps }))
-          : { meta, stamps: null })
-    : fetch(`${base}/rooms/${code}.json`).then(r => r.json());
-  load
-    .then(data => {
+  const summaryUrl = watch ? `${base}/roomIndex/${code}.json` : `${base}/teams/${state.team}/rooms/${code}.json`;
+  spectateBusy = true;
+  fetch(summaryUrl)
+    .then(r => r.json())
+    .then(summary => {
+      const key = JSON.stringify(summary);
+      if (spectateLast?.key === key) return null; // nothing new since last time
+      // Open rooms: names and times from the public copy, skipped while hidden
+      // (the database would refuse it anyway). Team rooms: the room by code,
+      // which team members already have.
+      const results = watch
+        ? (summary && !summary.deleted && !summary.resultsHidden
+            ? fetch(`${base}/watch/${code}/stamps.json`).then(r => (r.ok ? r.json() : null)).then(stamps => ({ meta: summary, stamps }))
+            : Promise.resolve({ meta: summary, stamps: null }))
+        : fetch(`${base}/rooms/${code}.json`).then(r => r.json());
+      return results.then(data => ({ key, data }));
+    })
+    .then(fresh => {
       if (code !== state.spectateCode) return; // left the screen mid-fetch
-      renderSpectate(data, code);
+      if (fresh) {
+        spectateLast = fresh;
+        renderSpectate(fresh.data, code);
+      }
       $('spectate-updated').textContent =
         `Updated ${formatStamp(new Date()).slice(0, 8)} · refreshes automatically`;
     })
     .catch(() => {
       if (code !== state.spectateCode) return;
       $('spectate-updated').textContent = 'Offline — retrying…';
-    });
+    })
+    .finally(() => { spectateBusy = false; });
 }
 
 function renderSpectate(data, code) {

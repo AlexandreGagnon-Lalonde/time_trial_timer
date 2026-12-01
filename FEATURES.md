@@ -187,8 +187,13 @@ The first screen. Two tabs, **Rooms** and **Teams**, laid side by side.
 - **On course.** Athletes on course in start order, each with a running
   elapsed timer. — `renderSpectate`, `tick`
 - **Results.** Finished athletes ranked by elapsed time. — `renderSpectate`
-- **Refresh.** Every 15 s, and at once when the tab comes back into view.
-  Shows the last update time, or "Offline — retrying…". — `fetchSpectate`
+- **Refresh.** Every second, and at once when the tab comes back into view.
+  Each refresh reads only the room's small summary (about 100 bytes); the
+  results are downloaded again only when it changed, which every stamp, edit,
+  rename, hide or delete does. New times show within about a second, and an
+  idle course costs almost nothing. A slow request is never stacked with the
+  next one. Shows the last update time, or "Offline — retrying…". —
+  `fetchSpectate`
 - **Hidden or deleted rooms** show a message instead of results. —
   `renderSpectate`
 
@@ -221,7 +226,7 @@ The first screen. Two tabs, **Rooms** and **Teams**, laid side by side.
 | Stamp athlete and operator | 120 characters |
 | Stamp note | 600 characters |
 | Lobby and team page refresh | 20 s |
-| Spectate refresh | 15 s |
+| Spectate refresh | 1 s (results downloaded only when they changed) |
 | Lobby idle cutoff | 3 days without activity |
 | Wrong-code lockout | 5 misses, then 5 minutes |
 | Auto-leave after deleting a room | 6 s |
