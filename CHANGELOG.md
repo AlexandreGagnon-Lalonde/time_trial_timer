@@ -3,6 +3,10 @@
 One line per change, written for the people using the app. Newest first,
 grouped by the day it shipped. Add the line in the same commit as the change.
 
+## 2026-12-01
+
+- Leaving a team room you joined by code from the lobby now lands on the team's room list
+
 ## 2026-11-06
 
 - Operator chip folds back whenever you leave the field, even with no edits

@@ -129,9 +129,9 @@ function screenDepth() {
 // out of. A back-driven move lands at or below navDepth and pushes nothing.
 function syncHistory() {
   const depth = screenDepth();
-  if (depth <= navDepth) return;
-  history.pushState({ depth }, '');
-  navDepth = depth;
+  // One entry per level: a team room joined by code from the lobby jumps two
+  // levels at once, and back must still stop at the team in between.
+  while (navDepth < depth) history.pushState({ depth: ++navDepth }, '');
 }
 
 // Navigate one level up from whatever screen is showing.

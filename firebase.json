@@ -13,6 +13,7 @@
         "firebase.example.js",
         "database.rules.json",
         "design-review/**",
+        "**/*.md",
         "**/.*",
         "**/.*/**"
       ],
@@ -41,6 +42,7 @@
         "firebase.example.js",
         "database.rules.json",
         "design-review/**",
+        "**/*.md",
         "**/.*",
         "**/.*/**"
       ],
