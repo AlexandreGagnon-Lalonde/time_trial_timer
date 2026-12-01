@@ -8,17 +8,18 @@
         ".read": true,
         "meta": {
           ".write": "newData.exists()",
+          ".validate": "!data.child('team').exists() || newData.child('team').val() === data.child('team').val()",
           "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60" },
           "createdAt": { ".validate": "newData.isNumber() && newData.val() <= now + 60000" },
           "deleted": { ".validate": "newData.isBoolean()" },
           "splitsEnabled": { ".validate": "newData.isBoolean()" },
           "resultsHidden": { ".validate": "newData.isBoolean()" },
-          "team": { ".validate": "newData.isString() && newData.val().length === 6 && (!data.exists() || newData.val() === data.val()) && root.child('teams/' + newData.val() + '/meta').exists()" },
+          "team": { ".validate": "newData.isString() && newData.val().length === 6 && (!data.parent().exists() || newData.val() === data.val()) && root.child('teams/' + newData.val() + '/meta').exists()" },
           "$other": { ".validate": false }
         },
         "roster": {
           ".write": true,
-          "$key": { ".validate": "$key.length <= 120 && newData.isString() && newData.val().length > 0 && newData.val().length <= 60" }
+          "$key": { ".validate": "$key.length <= 240 && newData.isString() && newData.val().length > 0 && newData.val().length <= 120" }
         },
         "stamps": {
           "$stamp": {
@@ -26,9 +27,9 @@
             ".validate": "newData.hasChildren(['type', 'epoch_ms'])",
             "type": { ".validate": "(newData.val() === 'START' || newData.val() === 'FINISH' || newData.val() === 'SPLIT') && (!data.exists() || newData.val() === data.val())" },
             "epoch_ms": { ".validate": "newData.isNumber() && (!data.exists() || newData.val() === data.val())" },
-            "athlete": { ".validate": "newData.isString() && newData.val().length <= 60" },
-            "operator": { ".validate": "newData.isString() && newData.val().length <= 60" },
-            "note": { ".validate": "newData.isString() && newData.val().length <= 200" },
+            "athlete": { ".validate": "newData.isString() && newData.val().length <= 120" },
+            "operator": { ".validate": "newData.isString() && newData.val().length <= 120" },
+            "note": { ".validate": "newData.isString() && newData.val().length <= 600" },
             "editedAt": { ".validate": "newData.isNumber()" },
             "time": { ".validate": "newData.isString() && newData.val().length <= 40" },
             "date": { ".validate": "newData.isString() && newData.val().length <= 40" },

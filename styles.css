@@ -1254,6 +1254,15 @@ button:focus-visible {
 .last[data-type="finish"] { --last-color: var(--finish); }
 .last[data-type="split"]  { --last-color: var(--split); }
 
+/* The database refused the stamp: the time stays readable so it can be noted */
+.last[data-type="failed"] {
+  --last-color: var(--danger);
+  background: var(--finish-light);
+  border-radius: 0 var(--radius-sm, 6px) var(--radius-sm, 6px) 0;
+  padding-right: 12px;
+}
+.last[data-type="failed"] .last-time { color: var(--danger); }
+
 .last-type {
   margin-right: 8px;
   font-size: 12px;

@@ -330,7 +330,7 @@ function applySplitsEnabled(enabled) {
 
 function toggleSplits() {
   if (!state.room) return;
-  db.ref(`rooms/${state.room}/meta/splitsEnabled`).set(!state.splitsEnabled);
+  db.ref(`rooms/${state.room}/meta/splitsEnabled`).set(!state.splitsEnabled).catch(notSaved('The split timer change'));
   hideMenu();
 }
 
@@ -349,7 +349,7 @@ function toggleResultsHidden() {
   db.ref().update({
     [`rooms/${state.room}/meta/resultsHidden`]: hidden,
     [`roomIndex/${state.room}/resultsHidden`]: hidden,
-  });
+  }).catch(notSaved('The hide results change'));
   hideMenu();
 }
 
@@ -361,7 +361,7 @@ function ensureRoomIndexed(code) {
     db.ref(`rooms/${code}/meta`).get().then(metaSnap => {
       if (!metaSnap.exists() || metaSnap.val().deleted) return;
       const { name = code, createdAt = syncedNow() } = metaSnap.val();
-      db.ref(`roomIndex/${code}`).set({ name, createdAt, deleted: false });
+      db.ref(`roomIndex/${code}`).set({ name, createdAt, deleted: false }).catch(() => {}); // retried on the next join
     });
   });
 }
@@ -676,7 +676,7 @@ function saveRoomName() {
   db.ref().update({
     [`rooms/${state.room}/meta/name`]: name,
     [`${indexPath(state.room, state.roomTeam)}/name`]: name,
-  });
+  }).catch(notSaved('The new room name'));
   updateRoomBadge();
   hideMenu();
 }
@@ -1056,12 +1056,28 @@ function logStamp(type) {
   db.ref().update({
     [`rooms/${state.room}/stamps/${key}`]: rec,
     [`${indexPath(state.room, state.roomTeam)}/lastActivityAt`]: rec.epoch_ms,
+  }).catch(() => {
+    // Refused by the database: keep the time on screen so it can be noted by
+    // hand. (Offline writes don't land here; they wait and sync later.)
+    showLastStamp(rec, true);
+    if (navigator.vibrate) navigator.vibrate([120, 80, 120, 80, 120]);
   });
-  $('last').dataset.type = rec.type.toLowerCase();
-  $('last').innerHTML =
-    `<span class="last-time">${stampTime(rec.epoch_ms)}</span><span class="last-athlete"><span class="last-type">${rec.type}</span>${escapeHtml(rec.athlete) || '—'}</span>`;
+  showLastStamp(rec);
   if (navigator.vibrate) navigator.vibrate(35);
 }
+
+// The strip under the stamp buttons; red with "Not saved" when refused.
+function showLastStamp(rec, failed = false) {
+  const el = $('last');
+  el.dataset.type = failed ? 'failed' : rec.type.toLowerCase();
+  if (failed) el.setAttribute('role', 'alert');
+  else el.removeAttribute('role');
+  el.innerHTML =
+    `<span class="last-time">${stampTime(rec.epoch_ms)}</span><span class="last-athlete"><span class="last-type">${failed ? 'Not saved · ' : ''}${rec.type}</span>${escapeHtml(rec.athlete) || '—'}</span>`;
+}
+
+// For refused writes other than stamps, which can simply be retried.
+const notSaved = what => err => alert(`${what} was not saved.\n\n${err.message}`);
 
 // ── Active racers ───────────────────────────────────────────────────────────
 
@@ -1227,7 +1243,7 @@ function applyRoster() {
 function addToRoster(name) {
   const display = (name || '').trim();
   if (!state.room || !display) return;
-  db.ref(`rooms/${state.room}/roster/${rosterKey(display)}`).set(display);
+  db.ref(`rooms/${state.room}/roster/${rosterKey(display)}`).set(display).catch(notSaved(`"${display}"`));
 }
 
 function openRosterSheet() {
@@ -1287,7 +1303,7 @@ function importRoster() {
   // One multi-path write so the list lands atomically on every station.
   const updates = {};
   fresh.forEach(n => { updates[`rooms/${state.room}/roster/${rosterKey(n)}`] = n; });
-  db.ref().update(updates);
+  db.ref().update(updates).catch(notSaved('The athlete list'));
   closeRosterSheet();
 }
 
@@ -1296,7 +1312,7 @@ function clearRoster() {
   if (!state.room || !state.roster.length) return;
   const n = state.roster.length;
   if (!confirm(`Remove all ${n} name${n === 1 ? '' : 's'} from this room's athlete list?`)) return;
-  db.ref(`rooms/${state.room}/roster`).set(null);
+  db.ref(`rooms/${state.room}/roster`).set(null).catch(notSaved('Clearing the athlete list'));
 }
 
 // ── Athlete lookup ─────────────────────────────────────────────────────────
@@ -1541,8 +1557,8 @@ function saveEdit() {
     note:     $('edit-note').value.trim(),
     editedAt: syncedNow(),
   };
-  db.ref(`rooms/${state.room}/stamps/${state.editingKey}`).update(updates);
-  db.ref(`${indexPath(state.room, state.roomTeam)}/lastActivityAt`).set(updates.editedAt);
+  db.ref(`rooms/${state.room}/stamps/${state.editingKey}`).update(updates).catch(notSaved('The edit'));
+  db.ref(`${indexPath(state.room, state.roomTeam)}/lastActivityAt`).set(updates.editedAt).catch(() => {}); // lobby ordering only
   closeEditSheet();
 }
 

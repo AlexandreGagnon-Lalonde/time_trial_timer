@@ -105,11 +105,18 @@ The first screen. Two tabs, **Rooms** and **Teams**, laid side by side.
   discards it. Android phones vibrate on arm, cancel-zone entry and record.
   Long-press menus are blocked. — `showHold`, `updateHoldCancel`, `logStamp`
 - **Last stamp.** Under the buttons, the latest stamp from this device, colour
-  coded by type. — `logStamp`
+  coded by type. If the database refuses the stamp, the strip turns red and
+  reads "Not saved" with the time, so it can be written down by hand, and
+  Android phones vibrate three times. It stays red until the next stamp. A
+  stamp made offline is not refused; it waits and syncs. — `logStamp`,
+  `showLastStamp`
+- **Other refused changes.** If the database refuses an edit, rename,
+  athlete-list change or room setting, a message says it was not saved. —
+  `notSaved`
 - **Operator / station.** Typed once; leaving the field folds it into a chip
   in the header. Tap the chip to change it. — `showOperatorChip`
 - **Athlete and note fields.** Each has a ✕ that clears it and keeps the
-  keyboard open. Athlete and operator stop at 60 characters, note at 200, the
+  keyboard open. Athlete and operator stop at 120 characters, note at 600, the
   most the database accepts. — `init` (`.input-clear` handler)
 - **Athlete suggestions.** With an athlete list: names starting with what's
   typed (the whole list when empty), tagged "on course" or "finished".
@@ -139,7 +146,7 @@ The first screen. Two tabs, **Rooms** and **Teams**, laid side by side.
 - **Import athletes.** Paste names or choose a `.csv`/`.txt` file. Names may
   be one per line or separated by commas or semicolons; surrounding quotes
   and a first-cell heading ("name", "athlete", "nom"…) are dropped; names
-  differing only in case or spacing count once. Max 1000 names, 60 characters
+  differing only in case or spacing count once. Max 1000 names, 120 characters
   each. A preview counts names and those already on the list. Importing the
   same list twice, even from two phones at once, adds nothing. The menu item
   shows the list size. — `parseNames`, `importRoster`, `rosterKey`
@@ -203,9 +210,9 @@ The first screen. Two tabs, **Rooms** and **Teams**, laid side by side.
 | Team code | 6 characters |
 | Team room code | 8 characters |
 | Room and team name | 40 characters in the field, 60 allowed by the database |
-| Athlete list | 1000 names, 60 characters each (the 1000 is enforced by the app only) |
-| Stamp athlete and operator | 60 characters |
-| Stamp note | 200 characters |
+| Athlete list | 1000 names, 120 characters each (the 1000 is enforced by the app only) |
+| Stamp athlete and operator | 120 characters |
+| Stamp note | 600 characters |
 | Lobby and team page refresh | 20 s |
 | Spectate refresh | 15 s |
 | Lobby idle cutoff | 3 days without activity |
@@ -216,7 +223,7 @@ The first screen. Two tabs, **Rooms** and **Teams**, laid side by side.
 
 | Path | Holds |
 | --- | --- |
-| `rooms/CODE/meta` | Name, created time, deleted, split timer, hidden results, team |
+| `rooms/CODE/meta` | Name, created time, deleted, split timer, hidden results, team (set only when the room is created) |
 | `rooms/CODE/stamps` | The room's stamps |
 | `rooms/CODE/roster` | The athlete list, keyed by normalized name |
 | `roomIndex/CODE` | Public lobby entry for an open room; its name, deleted and hidden flags must match the room's |

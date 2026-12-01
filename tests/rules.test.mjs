@@ -22,14 +22,15 @@ const stamp = { type: 'START', epoch_ms: now, athlete: '214', operator: 'Start 1
 // Open room, in the order the app writes
 await allow('create open room + index', 'PATCH', '', { 'rooms/AAAA/meta': meta, 'roomIndex/AAAA': meta });
 await allow('stamp + index activity', 'PATCH', '', { 'rooms/AAAA/stamps/s1': stamp, 'roomIndex/AAAA/lastActivityAt': now });
-await allow('edit stamp', 'PATCH', 'rooms/AAAA/stamps/s1', { athlete: '215', operator: 'Finish', note: 'x'.repeat(200), editedAt: now });
+await allow('edit stamp', 'PATCH', 'rooms/AAAA/stamps/s1', { athlete: '215', operator: 'Finish', note: 'x'.repeat(600), editedAt: now });
 await allow('edit index activity', 'PUT', 'roomIndex/AAAA/lastActivityAt', now);
 await allow('rename room + index', 'PATCH', '', { 'rooms/AAAA/meta/name': 'Renamed', 'roomIndex/AAAA/name': 'Renamed' });
 await allow('hide results room + index', 'PATCH', '', { 'rooms/AAAA/meta/resultsHidden': true, 'roomIndex/AAAA/resultsHidden': true });
 await allow('split timer', 'PUT', 'rooms/AAAA/meta/splitsEnabled', true);
 await allow('import roster', 'PATCH', '', { 'rooms/AAAA/roster/214': '214', 'rooms/AAAA/roster/anne': 'Anne' });
 await allow('clear roster', 'PUT', 'rooms/AAAA/roster', null);
-await allow('stamp with 60-char athlete', 'PUT', 'rooms/AAAA/stamps/s2', { ...stamp, athlete: 'a'.repeat(60) });
+await allow('stamp with 120-char athlete and operator', 'PUT', 'rooms/AAAA/stamps/s2', { ...stamp, athlete: 'a'.repeat(120), operator: 'o'.repeat(120) });
+await allow('roster name of 120 characters', 'PUT', `rooms/AAAA/roster/${'r'.repeat(120)}`, 'R'.repeat(120));
 await allow('delete room + index', 'PATCH', '', { 'rooms/AAAA/meta/deleted': true, 'roomIndex/AAAA/deleted': true });
 
 // A room with no index entry yet gets one on join (ensureRoomIndexed)
@@ -61,11 +62,19 @@ await deny('far-future team createdAt', 'PUT', 'teamIndex/id3', { name: 'X', cre
 await deny('team entry for a room not in the team', 'PUT', 'teams/OLDOLD/rooms/BBBB', meta);
 await deny('team room listed in the public index', 'PUT', 'roomIndex/RRRRRRRR', teamRoom);
 
+// Sec 2: a room's team is set when the room is created, never after
+await deny('attach a team to an existing open room', 'PUT', 'rooms/BBBB/meta/team', 'OLDOLD');
+await deny('attach a team by rewriting the whole meta', 'PUT', 'rooms/BBBB/meta', { ...meta, team: 'OLDOLD' });
+await deny('remove the team from a team room', 'PUT', 'rooms/RRRRRRRR/meta/team', null);
+await deny('move a team room to another team', 'PUT', 'rooms/RRRRRRRR/meta/team', 'OLDOLD');
+await allow('rewrite team room meta keeping its team', 'PATCH', 'rooms/RRRRRRRR/meta', { name: 'R3', team: 'TTTTTT' });
+
 // Sec 4: text length caps
-await deny('athlete over 60 characters', 'PUT', 'rooms/BBBB/stamps/s1', { ...stamp, athlete: 'a'.repeat(61) });
-await deny('operator over 60 characters', 'PUT', 'rooms/BBBB/stamps/s1', { ...stamp, operator: 'o'.repeat(61) });
-await deny('note over 200 characters', 'PUT', 'rooms/BBBB/stamps/s1', { ...stamp, note: 'n'.repeat(201) });
-await deny('roster key over 120 characters', 'PUT', `rooms/BBBB/roster/${'k'.repeat(121)}`, 'Name');
+await deny('athlete over 120 characters', 'PUT', 'rooms/BBBB/stamps/s1', { ...stamp, athlete: 'a'.repeat(121) });
+await deny('operator over 120 characters', 'PUT', 'rooms/BBBB/stamps/s1', { ...stamp, operator: 'o'.repeat(121) });
+await deny('note over 600 characters', 'PUT', 'rooms/BBBB/stamps/s1', { ...stamp, note: 'n'.repeat(601) });
+await deny('roster name over 120 characters', 'PUT', 'rooms/BBBB/roster/x', 'R'.repeat(121));
+await deny('roster key over 240 characters', 'PUT', `rooms/BBBB/roster/${'k'.repeat(241)}`, 'Name');
 
 console.log(failed ? `\n${failed} failed` : '\nall passed');
 process.exit(failed ? 1 : 0);

@@ -3,7 +3,7 @@
 import { normAthlete } from './results.js';
 
 const MAX_NAMES = 1000;
-const MAX_LEN = 60; // matches the room-name length cap in database.rules.json
+const MAX_LEN = 120; // matches the roster and stamp athlete caps in database.rules.json
 
 // A first cell that is just a column heading, in English or French.
 const HEADER_RE = /^(name|names|nom|noms|athlete|athletes|athlète|athlètes)$/i;
