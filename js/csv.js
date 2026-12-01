@@ -3,6 +3,16 @@ import { state } from './state.js';
 import { formatDate, formatDateTimeMs, formatTimeMs, formatElapsed, stampTime, stampDate } from './format.js';
 import { getFinishedAthletes, getSplits } from './results.js';
 
+// Spreadsheets run a cell that starts with one of these as a formula, quoted
+// or not; a leading ' keeps it plain text. Only for text people typed.
+const FORMULA_START = /^[=+\-@\t\r]/;
+export function defuse(v) {
+  const s = String(v ?? '');
+  return FORMULA_START.test(s) ? `'${s}` : s;
+}
+
+const TYPED = new Set(['athlete', 'operator', 'note']);
+
 function csvText() {
   const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const header = ['n', 'type', 'date', 'time', 'iso', 'time_ms', 'epoch_ms', 'athlete', 'operator', 'note'];
@@ -16,7 +26,7 @@ function csvText() {
       iso: typeof r.epoch_ms === 'number' ? new Date(r.epoch_ms).toISOString() : '',
       time_ms: formatTimeMs(r.epoch_ms),
     };
-    lines.push(header.map(k => esc(row[k])).join(','));
+    lines.push(header.map(k => esc(TYPED.has(k) ? defuse(row[k]) : row[k])).join(','));
   });
 
   // Second section: finished athletes with their finish (elapsed) time,
@@ -29,7 +39,7 @@ function csvText() {
     lines.push(indent + ['athlete', 'start', 'finish', 'elapsed'].join(','));
     finished.forEach(f => {
       lines.push(indent + [
-        esc(f.athlete),
+        esc(defuse(f.athlete)),
         esc(formatDateTimeMs(f.startMs)),
         esc(formatDateTimeMs(f.finishMs)),
         esc(formatElapsed(f.elapsedMs)),
@@ -47,8 +57,8 @@ function csvText() {
     lines.push(indent + ['athlete', 'checkpoint', 'time', 'elapsed'].join(','));
     splits.forEach(sp => {
       lines.push(indent + [
-        esc(sp.athlete),
-        esc(sp.checkpoint),
+        esc(defuse(sp.athlete)),
+        esc(defuse(sp.checkpoint)),
         esc(formatDateTimeMs(sp.splitMs)),
         esc(sp.elapsedMs !== null ? formatElapsed(sp.elapsedMs) : ''),
       ].join(','));
