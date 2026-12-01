@@ -15,10 +15,11 @@ here, the same way it adds a line to `CHANGELOG.md`.
 | **Open room** | A room not tied to a team. Listed in the public lobby; code is 4 characters. |
 | **Team** | A private group of rooms behind a 6-character team code. Its name is public, its code is not. |
 | **Team room** | A room created inside a team. Never listed in the public lobby; code is 8 characters. |
-| **Code** | The short string that opens a room or team. Uses `A–Z` and `2–9` without `O`, `0`, `I` or `1`, so it can be read aloud. |
+| **Code** | The short string that opens a room or team. Uses `A–Z` and `2–9` without `O`, `0`, `I` or `1`, so it can be read aloud. Knowing it is what lets someone operate a room. |
+| **Public id** | A long random id each open room gets for the lobby and spectators. It lets people watch, never operate, and can't be turned back into the code. |
 | **Operator** | Someone in a room who records times. Only operators hold a live database connection. |
 | **Station** | The label an operator types for where they stand ("Start 1", "Finish"). Stored as the stamp's operator field; for splits it names the checkpoint. |
-| **Spectator** | Someone watching a room's results read-only. Never sees the room code. |
+| **Spectator** | Someone watching a room's results read-only. For open rooms they only ever get the public id, never the code. |
 | **Stamp** | One recorded time: a type (START, FINISH or SPLIT), the server-synced time, and optional athlete, operator and note. |
 | **Split** | An intermediate time between an athlete's start and finish. Only offered when the room has the split timer on. |
 | **Athlete list** (roster) | Names imported into a room, shared by every station, used for suggestions. |
@@ -43,14 +44,16 @@ The first screen. Two tabs, **Rooms** and **Teams**, laid side by side.
 - **Offline rejoin.** If the lookup fails or finds nothing but the code is the
   last room this device was in, it rejoins anyway. — `joinRoomFromInput`
 - **Create a room.** Needs a name (max 40 characters in the field). Generates
-  a fresh code, re-rolling on collision, and opens the timer. — `createRoom`
+  a fresh code, re-rolling on collision, plus the room's public id, and opens
+  the timer. — `createRoom`, `createRoomNamed`
 - **Name that looks like a code.** Before creating a room or team, a name that
   matches an existing live room or team code asks whether to create anyway or
   join that one instead. — `confirmNameIsNotACode`
 - **Live rooms list.** Open rooms that aren't deleted and had activity (a
-  stamp, edit or creation) in the last 3 days, newest first. Tap to watch
-  results. Rooms with hidden results show greyed out as "Hidden" and can't be
-  opened. Refreshes every 20 s while the tab is visible. — `fetchRoomList`,
+  stamp, edit or creation) in the last 3 days, newest first. Listed by public
+  id, so the lobby never reveals a room's code. Tap to watch results. Rooms
+  with hidden results show greyed out as "Hidden" and can't be opened.
+  Refreshes every 20 s while the tab is visible. — `fetchRoomList`,
   `renderRoomList`
 - **Wrong-code lockout.** All code fields share one counter of codes that
   matched nothing. Each miss shows the next joke message; the fifth locks code
@@ -131,8 +134,10 @@ The first screen. Two tabs, **Rooms** and **Teams**, laid side by side.
   recorded after the finish. A small dot marks edited stamps. Tap a row to
   edit. — `render`
 - **Edit a stamp.** Change athlete, operator or note. Type and time can't be
-  changed. Saving marks it edited. The sheet rises above the phone keyboard. —
-  `openEditSheet`, `saveEdit`, `updateSheetForKeyboard`
+  changed. Saving marks it edited. The first real change also stores what the
+  stamp said before, which the database never lets anyone change or remove;
+  the edit sheet shows it as "Before the first edit: …". The sheet rises above
+  the phone keyboard. — `openEditSheet`, `saveEdit`, `updateSheetForKeyboard`
 - **Screen stays awake** while on the timer screen, where the browser allows
   it. — `enableWakeLock`
 
@@ -160,10 +165,9 @@ The first screen. Two tabs, **Rooms** and **Teams**, laid side by side.
   `downloadCSV`, `defuse`
 - **Split timer.** Room-wide switch for the SPLIT button. Turning it off hides
   the button; recorded splits stay everywhere. — `toggleSplits`
-- **Hide results.** Open rooms only. Greys the room out in the lobby and makes
-  the spectate screen refuse to show times. It hides results in the app only;
-  the room's data stays readable to anyone with the code (fix list, Sec 1). —
-  `toggleResultsHidden`
+- **Hide results.** Open rooms only. Greys the room out in the lobby, and the
+  database stops serving the spectators' copy, so the times can't be read
+  without the code. — `toggleResultsHidden`
 - **Rename room.** Updates the room and its lobby or team entry. —
   `saveRoomName`
 - **Leave room.** Returns to where the room was entered from. — `leaveRoom`,
@@ -175,8 +179,11 @@ The first screen. Two tabs, **Rooms** and **Teams**, laid side by side.
 ## Spectate screen
 
 - **Read-only results.** Opened by tapping a room in the lobby or a team page.
-  Shows only the room name, never its code. — `enterSpectate`,
-  `updateSpectateBadge`
+  Shows only the room name, never its code. An open room is read through its
+  public id: its lobby entry plus a copy holding only names and times (no
+  operator or note), written alongside every stamp and edit. A team room is
+  read by its code, which team members already have. — `enterSpectate`,
+  `fetchSpectate`, `updateSpectateBadge`
 - **On course.** Athletes on course in start order, each with a running
   elapsed timer. — `renderSpectate`, `tick`
 - **Results.** Finished athletes ranked by elapsed time. — `renderSpectate`
@@ -223,10 +230,12 @@ The first screen. Two tabs, **Rooms** and **Teams**, laid side by side.
 
 | Path | Holds |
 | --- | --- |
-| `rooms/CODE/meta` | Name, created time, deleted, split timer, hidden results, team (set only when the room is created) |
-| `rooms/CODE/stamps` | The room's stamps |
+| `rooms/CODE/meta` | Name, created time, deleted, split timer, hidden results, team (set only when the room is created), public id (open rooms; never changes) |
+| `rooms/CODE/stamps` | The room's stamps; an edited stamp also keeps `original`, its values before the first edit |
 | `rooms/CODE/roster` | The athlete list, keyed by normalized name |
-| `roomIndex/CODE` | Public lobby entry for an open room; its name, deleted and hidden flags must match the room's |
+| `roomIndex/PUBLIC_ID` | Public lobby entry for an open room; its name, deleted and hidden flags must match the room's |
+| `watchCode/PUBLIC_ID` | The room code for a public id. Nobody can read it; only the database rules use it |
+| `watch/PUBLIC_ID/stamps` | Spectators' copy of an open room's stamps: type, time and athlete only. Unreadable while results are hidden |
 | `teams/CODE/meta` | Team name, created time, deleted, public list id |
 | `teams/CODE/rooms/CODE` | The team's entry for each of its rooms; only for rooms tagged with that team |
 | `teamIndex/ID` | Public team name, under a random id that is not the code |

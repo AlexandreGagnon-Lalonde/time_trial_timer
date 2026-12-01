@@ -41,11 +41,16 @@ function generateCode(len = ROOM_CODE_LEN) {
   return code;
 }
 
-// Where a room's lobby-facing summary lives: open rooms are listed in the
-// public index, team rooms only inside their team.
-function indexPath(code, team) {
-  return team ? `teams/${team}/rooms/${code}` : `roomIndex/${code}`;
+// Where the current room's lobby-facing summary lives: team rooms inside their
+// team, open rooms in the public index under their public id, never the code.
+// null for an open room with no public id (older rooms nobody backfilled).
+function indexPath() {
+  if (state.roomTeam) return `teams/${state.roomTeam}/rooms/${state.room}`;
+  return state.roomWatch ? `roomIndex/${state.roomWatch}` : null;
 }
+
+// A multi-path update entry that only exists when its path does.
+const maybe = (path, value) => (path ? { [path]: value } : {});
 
 // ── Clock display ──────────────────────────────────────────────────────────
 
@@ -248,8 +253,8 @@ function goToTimer(code, name = '', team = null) {
   state.room = code;
   state.roomName = name;
   state.roomTeam = team;
+  state.roomWatch = null; // filled in by the meta listener
   localStorage.setItem(ROOM_KEY, code);
-  if (!team) ensureRoomIndexed(code);
   updateRoomBadge();
   $('deleted-banner').classList.add('hidden');
   applySplitsEnabled(false); // until the room's meta listener says otherwise
@@ -280,6 +285,7 @@ function detachFirebaseListeners() {
   db.ref(`rooms/${state.room}/meta/deleted`).off();
   db.ref(`rooms/${state.room}/meta/splitsEnabled`).off();
   db.ref(`rooms/${state.room}/meta/resultsHidden`).off();
+  db.ref(`rooms/${state.room}/meta/watchId`).off();
   db.ref(`rooms/${state.room}/roster`).off();
 }
 
@@ -310,6 +316,11 @@ function subscribeToRoom(code) {
     applyResultsHidden(snap.val() === true);
   });
 
+  // The open room's public id: where its lobby entry and spectator copy live.
+  db.ref(`rooms/${code}/meta/watchId`).on('value', snap => {
+    state.roomWatch = snap.val();
+  });
+
   db.ref(`rooms/${code}/roster`).on('value', snap => {
     const names = Object.values(snap.val() || {}).filter(v => typeof v === 'string' && v.trim());
     names.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
@@ -335,7 +346,7 @@ function toggleSplits() {
 }
 
 // Hiding results locks the room from the outside: the lobby entry goes grey
-// and unclickable, and the spectate screen refuses to show its times. People
+// and unclickable, and the database stops serving the spectator copy. People
 // who have the 4-character code can still join as operators.
 function applyResultsHidden(hidden) {
   state.resultsHidden = hidden;
@@ -348,23 +359,14 @@ function toggleResultsHidden() {
   // Atomic write so the room and the lobby index can't diverge
   db.ref().update({
     [`rooms/${state.room}/meta/resultsHidden`]: hidden,
-    [`roomIndex/${state.room}/resultsHidden`]: hidden,
+    ...maybe(state.roomWatch && `roomIndex/${state.roomWatch}/resultsHidden`, hidden),
   }).catch(notSaved('The hide results change'));
   hideMenu();
 }
 
 // ── Room index (lobby list) ────────────────────────────────────────────────
-
-function ensureRoomIndexed(code) {
-  db.ref(`roomIndex/${code}`).once('value').then(snap => {
-    if (snap.exists()) return;
-    db.ref(`rooms/${code}/meta`).get().then(metaSnap => {
-      if (!metaSnap.exists() || metaSnap.val().deleted) return;
-      const { name = code, createdAt = syncedNow() } = metaSnap.val();
-      db.ref(`roomIndex/${code}`).set({ name, createdAt, deleted: false }).catch(() => {}); // retried on the next join
-    });
-  });
-}
+// roomIndex is keyed by each open room's public id (meta.watchId), never its
+// code: watchCode links the two where only the database rules can read it.
 
 // The lobby list is fetched over plain HTTPS on an interval instead of a live
 // listener, so people browsing the lobby never hold a Firebase connection.
@@ -384,7 +386,7 @@ function fetchRoomList() {
         // Idle rooms (no stamp and no creation within the cutoff) drop off the
         // lobby; the data stays and joining by code still works.
         .filter(([, r]) => Math.max(r.createdAt || 0, r.lastActivityAt || 0) >= idleSince)
-        .map(([code, r]) => ({ code, ...r }));
+        .map(([watch, r]) => ({ watch, ...r }));
       rooms.sort((a, b) => b.createdAt - a.createdAt);
       renderRoomList(rooms);
     })
@@ -478,7 +480,7 @@ function renderRoomList(rooms) {
       <span class="room-list-view">Hidden</span>
     </button>
   ` : `
-    <button type="button" class="room-list-item" data-code="${escapeHtml(r.code)}" data-name="${escapeHtml(r.name)}">
+    <button type="button" class="room-list-item" data-watch="${escapeHtml(r.watch)}" data-name="${escapeHtml(r.name)}">
       <span class="room-list-name">${escapeHtml(r.name)}</span>
       <span class="room-list-view">Results ›</span>
     </button>
@@ -549,11 +551,14 @@ function createRoomNamed(name) {
   db.ref(`rooms/${code}/meta`).get()
     .then(snap => {
       if (snap.exists()) { createRoomNamed(name); return; } // code already taken — roll a new one
-      const meta = { name, createdAt: syncedNow(), deleted: false };
-      // Single atomic write so the room and the lobby index can't diverge
+      const entry = { name, createdAt: syncedNow(), deleted: false };
+      const watchId = db.ref('watch').push().key; // public id; the code stays secret
+      // Single atomic write so the room, its secret link and the lobby entry
+      // can't diverge
       return db.ref().update({
-        [`rooms/${code}/meta`]: meta,
-        [`roomIndex/${code}`]: meta,
+        [`rooms/${code}/meta`]: { ...entry, watchId },
+        [`watchCode/${watchId}`]: code,
+        [`roomIndex/${watchId}`]: entry,
       }).then(() => goToTimer(code, name));
     })
     .catch(err => alert('Could not create room: ' + err.message));
@@ -675,7 +680,7 @@ function saveRoomName() {
   state.roomName = name;
   db.ref().update({
     [`rooms/${state.room}/meta/name`]: name,
-    [`${indexPath(state.room, state.roomTeam)}/name`]: name,
+    ...maybe(indexPath() && `${indexPath()}/name`, name),
   }).catch(notSaved('The new room name'));
   updateRoomBadge();
   hideMenu();
@@ -696,7 +701,7 @@ function deleteRoom() {
   // the data, so an accidental delete never destroys recorded times.
   db.ref().update({
     [`rooms/${code}/meta/deleted`]: true,
-    [`${indexPath(code, state.roomTeam)}/deleted`]: true,
+    ...maybe(indexPath() && `${indexPath()}/deleted`, true),
   }).catch(err => alert('Could not delete room: ' + err.message));
 
   localStorage.removeItem(ROOM_KEY);
@@ -1051,11 +1056,13 @@ function logStamp(type) {
     note: $('note').value.trim()
   };
   const key = db.ref(`rooms/${state.room}/stamps`).push().key;
-  // One atomic write: the stamp plus the lobby index's activity marker, which
-  // keeps the room from being filtered out as idle while it's still in use.
+  // One atomic write: the stamp, the lobby index's activity marker (keeps the
+  // room from being filtered out as idle), and for open rooms the spectators'
+  // copy, which holds names and times only.
   db.ref().update({
     [`rooms/${state.room}/stamps/${key}`]: rec,
-    [`${indexPath(state.room, state.roomTeam)}/lastActivityAt`]: rec.epoch_ms,
+    ...maybe(indexPath() && `${indexPath()}/lastActivityAt`, rec.epoch_ms),
+    ...maybe(state.roomWatch && `watch/${state.roomWatch}/stamps/${key}`, { type, epoch_ms: rec.epoch_ms, athlete: rec.athlete }),
   }).catch(() => {
     // Refused by the database: keep the time on screen so it can be noted by
     // hand. (Offline writes don't land here; they wait and sync later.)
@@ -1407,8 +1414,10 @@ function showLookupResult(athlete) {
 
 let spectatePollTimer = null;
 
-function enterSpectate(code, name) {
-  state.spectateCode = code;
+// `key` is an open room's public id (watch = true) or a team room's code.
+function enterSpectate(key, name, watch = false) {
+  state.spectateCode = key;
+  state.spectateWatch = watch;
   stopLobbyPolling();
   stopTeamPolling(); // state.team stays set so ✕ returns to the team screen
   updateSpectateBadge(name || 'Live results');
@@ -1427,6 +1436,7 @@ function leaveSpectate() {
 
 function exitSpectate() {
   state.spectateCode = null;
+  state.spectateWatch = false;
   clearInterval(spectatePollTimer);
   spectatePollTimer = null;
   if (state.team) goToTeam(state.team, state.teamName);
@@ -1442,8 +1452,17 @@ function updateSpectateBadge(name) {
 function fetchSpectate() {
   if (!state.spectateCode || document.hidden) return;
   const code = state.spectateCode;
-  fetch(`${firebaseConfig.databaseURL}/rooms/${code}.json`)
-    .then(r => r.json())
+  const base = firebaseConfig.databaseURL;
+  // Open rooms: summary from the lobby index, then names and times from the
+  // public copy, skipped while hidden (the database would refuse it anyway).
+  // Team rooms are read by code, which team members already have.
+  const load = state.spectateWatch
+    ? fetch(`${base}/roomIndex/${code}.json`).then(r => r.json()).then(meta =>
+        meta && !meta.deleted && !meta.resultsHidden
+          ? fetch(`${base}/watch/${code}/stamps.json`).then(r => (r.ok ? r.json() : null)).then(stamps => ({ meta, stamps }))
+          : { meta, stamps: null })
+    : fetch(`${base}/rooms/${code}.json`).then(r => r.json());
+  load
     .then(data => {
       if (code !== state.spectateCode) return; // left the screen mid-fetch
       renderSpectate(data, code);
@@ -1510,6 +1529,12 @@ function openEditSheet(key) {
   $('edit-athlete').value = stamp.athlete || '';
   $('edit-operator').value = stamp.operator || '';
   $('edit-note').value = stamp.note || '';
+  // What the stamp said before its first edit; the database never lets it change.
+  const o = stamp.original;
+  const was = o && [['Athlete', o.athlete], ['Operator', o.operator], ['Note', o.note]]
+    .filter(([, v]) => v).map(([label, v]) => `${label}: ${v}`).join(' · ');
+  $('edit-original').textContent = o ? `Before the first edit: ${was || 'all fields empty'}` : '';
+  $('edit-original').classList.toggle('hidden', !o);
   $('edit-overlay').classList.remove('hidden');
   $('edit-sheet').classList.remove('hidden');
   bindKeyboardTracking();
@@ -1549,16 +1574,30 @@ function unbindKeyboardTracking() {
   window.visualViewport.removeEventListener('scroll', updateSheetForKeyboard);
 }
 
+const EDITABLE = ['athlete', 'operator', 'note'];
+
 function saveEdit() {
-  if (!state.editingKey || !state.room) return;
-  const updates = {
+  const key = state.editingKey;
+  const stamp = state.stamps.find(s => s._key === key);
+  if (!stamp || !state.room) return;
+  const edit = {
     athlete:  $('edit-athlete').value.trim(),
     operator: $('edit-operator').value.trim(),
     note:     $('edit-note').value.trim(),
-    editedAt: syncedNow(),
   };
-  db.ref(`rooms/${state.room}/stamps/${state.editingKey}`).update(updates).catch(notSaved('The edit'));
-  db.ref(`${indexPath(state.room, state.roomTeam)}/lastActivityAt`).set(updates.editedAt).catch(() => {}); // lobby ordering only
+  const editedAt = syncedNow();
+  const path = `rooms/${state.room}/stamps/${key}`;
+  // The first real change also stores the values it replaces, once; the rules
+  // refuse any change to a recorded field without that original in place.
+  const changed = EDITABLE.some(f => typeof stamp[f] === 'string' && stamp[f] !== edit[f]);
+  const original = Object.fromEntries(EDITABLE.filter(f => typeof stamp[f] === 'string').map(f => [f, stamp[f]]));
+  db.ref().update({
+    ...Object.fromEntries(EDITABLE.map(f => [`${path}/${f}`, edit[f]])),
+    [`${path}/editedAt`]: editedAt,
+    ...maybe(changed && !stamp.original && `${path}/original`, original),
+    ...maybe(state.roomWatch && `watch/${state.roomWatch}/stamps/${key}`, { type: stamp.type, epoch_ms: stamp.epoch_ms, athlete: edit.athlete }),
+  }).catch(notSaved('The edit'));
+  if (indexPath()) db.ref(`${indexPath()}/lastActivityAt`).set(editedAt).catch(() => {}); // lobby ordering only
   closeEditSheet();
 }
 
@@ -1600,7 +1639,7 @@ function init() {
   // Tap a live room to watch its results (read-only)
   $('room-list').addEventListener('click', e => {
     const item = e.target.closest('.room-list-item');
-    if (item) enterSpectate(item.dataset.code, item.dataset.name || '');
+    if (item) enterSpectate(item.dataset.watch, item.dataset.name || '', true);
   });
 
   // Lobby: tap one of this device's teams to open it

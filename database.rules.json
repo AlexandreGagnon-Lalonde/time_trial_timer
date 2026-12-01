@@ -8,13 +8,14 @@
         ".read": true,
         "meta": {
           ".write": "newData.exists()",
-          ".validate": "!data.child('team').exists() || newData.child('team').val() === data.child('team').val()",
+          ".validate": "(!data.child('team').exists() || newData.child('team').val() === data.child('team').val()) && (!data.child('watchId').exists() || newData.child('watchId').val() === data.child('watchId').val())",
           "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60" },
           "createdAt": { ".validate": "newData.isNumber() && newData.val() <= now + 60000" },
           "deleted": { ".validate": "newData.isBoolean()" },
           "splitsEnabled": { ".validate": "newData.isBoolean()" },
           "resultsHidden": { ".validate": "newData.isBoolean()" },
           "team": { ".validate": "newData.isString() && newData.val().length === 6 && (!data.parent().exists() || newData.val() === data.val()) && root.child('teams/' + newData.val() + '/meta').exists()" },
+          "watchId": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 30 && !newData.parent().child('team').exists() && newData.parent().parent().parent().parent().child('watchCode/' + newData.val()).val() === $code" },
           "$other": { ".validate": false }
         },
         "roster": {
@@ -24,13 +25,20 @@
         "stamps": {
           "$stamp": {
             ".write": "newData.exists()",
-            ".validate": "newData.hasChildren(['type', 'epoch_ms'])",
+            ".validate": "newData.hasChildren(['type', 'epoch_ms']) && (!data.child('original').exists() || (newData.child('original/athlete').val() === data.child('original/athlete').val() && newData.child('original/operator').val() === data.child('original/operator').val() && newData.child('original/note').val() === data.child('original/note').val()))",
             "type": { ".validate": "(newData.val() === 'START' || newData.val() === 'FINISH' || newData.val() === 'SPLIT') && (!data.exists() || newData.val() === data.val())" },
             "epoch_ms": { ".validate": "newData.isNumber() && (!data.exists() || newData.val() === data.val())" },
-            "athlete": { ".validate": "newData.isString() && newData.val().length <= 120" },
-            "operator": { ".validate": "newData.isString() && newData.val().length <= 120" },
-            "note": { ".validate": "newData.isString() && newData.val().length <= 600" },
+            "athlete": { ".validate": "newData.isString() && newData.val().length <= 120 && (!data.exists() || newData.val() === data.val() || newData.parent().child('original').exists())" },
+            "operator": { ".validate": "newData.isString() && newData.val().length <= 120 && (!data.exists() || newData.val() === data.val() || newData.parent().child('original').exists())" },
+            "note": { ".validate": "newData.isString() && newData.val().length <= 600 && (!data.exists() || newData.val() === data.val() || newData.parent().child('original').exists())" },
             "editedAt": { ".validate": "newData.isNumber()" },
+            "original": {
+              ".validate": "!data.exists() && newData.child('athlete').val() === data.parent().child('athlete').val() && newData.child('operator').val() === data.parent().child('operator').val() && newData.child('note').val() === data.parent().child('note').val()",
+              "athlete": { ".validate": "newData.isString()" },
+              "operator": { ".validate": "newData.isString()" },
+              "note": { ".validate": "newData.isString()" },
+              "$other": { ".validate": false }
+            },
             "time": { ".validate": "newData.isString() && newData.val().length <= 40" },
             "date": { ".validate": "newData.isString() && newData.val().length <= 40" },
             "iso": { ".validate": "newData.isString() && newData.val().length <= 40" },
@@ -42,13 +50,36 @@
 
     "roomIndex": {
       ".read": true,
-      "$code": {
-        ".write": "newData.exists() && newData.parent().parent().child('rooms/' + $code + '/meta').exists() && !newData.parent().parent().child('rooms/' + $code + '/meta/team').exists()",
-        "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60 && (!newData.parent().parent().parent().child('rooms/' + $code + '/meta/name').exists() || newData.val() === newData.parent().parent().parent().child('rooms/' + $code + '/meta/name').val())" },
+      "$watch": {
+        ".write": "newData.exists() && newData.parent().parent().child('watchCode/' + $watch).exists()",
+        "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60 && newData.val() === newData.parent().parent().parent().child('rooms/' + newData.parent().parent().parent().child('watchCode/' + $watch).val() + '/meta/name').val()" },
         "createdAt": { ".validate": "newData.isNumber() && newData.val() <= now + 60000" },
-        "deleted": { ".validate": "newData.isBoolean() && newData.val() === (newData.parent().parent().parent().child('rooms/' + $code + '/meta/deleted').val() === true)" },
-        "resultsHidden": { ".validate": "newData.isBoolean() && newData.val() === (newData.parent().parent().parent().child('rooms/' + $code + '/meta/resultsHidden').val() === true)" },
+        "deleted": { ".validate": "newData.isBoolean() && newData.val() === (newData.parent().parent().parent().child('rooms/' + newData.parent().parent().parent().child('watchCode/' + $watch).val() + '/meta/deleted').val() === true)" },
+        "resultsHidden": { ".validate": "newData.isBoolean() && newData.val() === (newData.parent().parent().parent().child('rooms/' + newData.parent().parent().parent().child('watchCode/' + $watch).val() + '/meta/resultsHidden').val() === true)" },
         "lastActivityAt": { ".validate": "newData.isNumber() && newData.val() <= now + 60000" },
+        "$other": { ".validate": false }
+      }
+    },
+
+    "watchCode": {
+      "$watch": {
+        ".write": "!data.exists() && newData.isString() && newData.parent().parent().child('rooms/' + newData.val() + '/meta/watchId').val() === $watch"
+      }
+    },
+
+    "watch": {
+      "$watch": {
+        ".read": "root.child('roomIndex/' + $watch + '/resultsHidden').val() !== true",
+        "stamps": {
+          "$stamp": {
+            ".write": "newData.exists()",
+            ".validate": "newData.hasChildren(['type', 'epoch_ms']) && newData.parent().parent().parent().parent().child('rooms/' + newData.parent().parent().parent().parent().child('watchCode/' + $watch).val() + '/stamps/' + $stamp).exists()",
+            "type": { ".validate": "newData.val() === newData.parent().parent().parent().parent().parent().child('rooms/' + newData.parent().parent().parent().parent().parent().child('watchCode/' + $watch).val() + '/stamps/' + $stamp + '/type').val()" },
+            "epoch_ms": { ".validate": "newData.val() === newData.parent().parent().parent().parent().parent().child('rooms/' + newData.parent().parent().parent().parent().parent().child('watchCode/' + $watch).val() + '/stamps/' + $stamp + '/epoch_ms').val()" },
+            "athlete": { ".validate": "newData.val() === newData.parent().parent().parent().parent().parent().child('rooms/' + newData.parent().parent().parent().parent().parent().child('watchCode/' + $watch).val() + '/stamps/' + $stamp + '/athlete').val()" },
+            "$other": { ".validate": false }
+          }
+        },
         "$other": { ".validate": false }
       }
     },

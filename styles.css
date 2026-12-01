@@ -1232,6 +1232,14 @@ button:focus-visible {
   cursor: pointer;
 }
 
+/* Edit sheet: what the stamp said before its first edit */
+.edit-original {
+  margin: 0 0 var(--sp-2);
+  font-size: 13px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
 /* ── Last stamp ────────────────────────────────────────────────────────── */
 /* Quieter than the clock card: no fill, just an edge in the stamp's color */
 .last {

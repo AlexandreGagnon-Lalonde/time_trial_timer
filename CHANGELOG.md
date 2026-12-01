@@ -5,6 +5,9 @@ grouped by the day it shipped. Add the line in the same commit as the change.
 
 ## 2026-12-01
 
+- The lobby and the results screen no longer reveal a room's code, so only people given the code can time or edit in it
+- Hide results now really hides the times from spectators, not just in the app
+- Editing a stamp keeps what it said before the first edit, shown in the edit sheet
 - A time the database refuses now turns the strip under the buttons red with "Not saved" and the time, instead of vanishing; other refused changes show a message
 - Athlete and operator fields hold 120 characters and notes 600, the most a stamp can hold
 - CSV export: notes and names starting with = + - or @ (like "-1 lap") open as text, not spreadsheet errors or formulas
