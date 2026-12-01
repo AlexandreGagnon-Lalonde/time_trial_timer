@@ -109,7 +109,8 @@ The first screen. Two tabs, **Rooms** and **Teams**, laid side by side.
 - **Operator / station.** Typed once; leaving the field folds it into a chip
   in the header. Tap the chip to change it. — `showOperatorChip`
 - **Athlete and note fields.** Each has a ✕ that clears it and keeps the
-  keyboard open. — `init` (`.input-clear` handler)
+  keyboard open. Athlete and operator stop at 60 characters, note at 200, the
+  most the database accepts. — `init` (`.input-clear` handler)
 - **Athlete suggestions.** With an athlete list: names starting with what's
   typed (the whole list when empty), tagged "on course" or "finished".
   Athletes on course who aren't on the list are offered by substring. Typing a
@@ -202,7 +203,9 @@ The first screen. Two tabs, **Rooms** and **Teams**, laid side by side.
 | Team code | 6 characters |
 | Team room code | 8 characters |
 | Room and team name | 40 characters in the field, 60 allowed by the database |
-| Athlete list | 1000 names, 60 characters each |
+| Athlete list | 1000 names, 60 characters each (the 1000 is enforced by the app only) |
+| Stamp athlete and operator | 60 characters |
+| Stamp note | 200 characters |
 | Lobby and team page refresh | 20 s |
 | Spectate refresh | 15 s |
 | Lobby idle cutoff | 3 days without activity |
@@ -216,9 +219,10 @@ The first screen. Two tabs, **Rooms** and **Teams**, laid side by side.
 | `rooms/CODE/meta` | Name, created time, deleted, split timer, hidden results, team |
 | `rooms/CODE/stamps` | The room's stamps |
 | `rooms/CODE/roster` | The athlete list, keyed by normalized name |
-| `roomIndex/CODE` | Public lobby entry for an open room |
+| `roomIndex/CODE` | Public lobby entry for an open room; its name, deleted and hidden flags must match the room's |
 | `teams/CODE/meta` | Team name, created time, deleted, public list id |
-| `teams/CODE/rooms/CODE` | The team's entry for each of its rooms |
+| `teams/CODE/rooms/CODE` | The team's entry for each of its rooms; only for rooms tagged with that team |
 | `teamIndex/ID` | Public team name, under a random id that is not the code |
 
-Access rules are in `database.rules.json`.
+Access rules are in `database.rules.json`, checked by `tests/rules.test.mjs`
+(see `DEPLOY.md`).

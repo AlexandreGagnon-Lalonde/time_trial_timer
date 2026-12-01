@@ -5,6 +5,7 @@ grouped by the day it shipped. Add the line in the same commit as the change.
 
 ## 2026-12-01
 
+- Athlete and operator fields stop at 60 characters and notes at 200, the most a stamp can hold
 - CSV export: notes and names starting with = + - or @ (like "-1 lap") open as text, not spreadsheet errors or formulas
 - Leaving a team room you joined by code from the lobby now lands on the team's room list
 

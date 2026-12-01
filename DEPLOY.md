@@ -90,8 +90,15 @@ A `0` right after a deploy is usually the CDN edge; try again in ten seconds.
   unless it matches the `ignore` list in `firebase.json`. That list already
   excludes dotfiles, the Firebase config files and `design-review/`. If you
   add scratch folders, add them there too.
-- **Database rules are separate.** `--only hosting` leaves them alone. To push
-  `database.rules.json`:
+- **Database rules are separate.** `--only hosting` leaves them alone. Test
+  them first on the local emulator (needs Java; nothing touches production):
+
+  ```bash
+  PATH="$HOME/.nvm/versions/node/v20.19.0/bin:$PATH" firebase emulators:exec --only database "node tests/rules.test.mjs"
+  ```
+
+  It replays every write the app makes and the writes the rules must refuse,
+  and ends with `all passed`. Then push `database.rules.json`:
 
   ```bash
   PATH="$HOME/.nvm/versions/node/v20.19.0/bin:$PATH" firebase deploy --only database
