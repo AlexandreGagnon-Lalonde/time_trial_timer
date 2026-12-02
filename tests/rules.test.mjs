@@ -21,6 +21,9 @@ const deny = (label, ...a) => check(label, false, ...a);
 const canRead = (label, path) => check(label, true, 'GET', path);
 const cannotRead = (label, path) => check(label, false, 'GET', path);
 
+const SERVER_NOW = { '.sv': 'timestamp' }; // the database's clock, as the app writes lastActivityAt
+// Test setup only, bypassing the rules (emulator admin): data the rules rightly refuse to let anyone write
+const seed = (path, body) => fetch(`http://${host}/${path}.json?ns=${ns}`, { method: 'PATCH', headers: { Authorization: 'Bearer owner' }, body: JSON.stringify(body) });
 const meta = { name: 'Open room', createdAt: now, deleted: false };
 const stamp = { type: 'START', epoch_ms: now, athlete: '214', operator: 'Start 1', note: '' };
 const copy = s => ({ type: s.type, epoch_ms: s.epoch_ms, athlete: s.athlete });
@@ -28,12 +31,12 @@ const copy = s => ({ type: s.type, epoch_ms: s.epoch_ms, athlete: s.athlete });
 const openRoom = (code, watch, m = meta) => ({
   [`rooms/${code}/meta`]: { ...m, watchId: watch },
   [`watchCode/${watch}`]: code,
-  [`roomIndex/${watch}`]: { ...m, lastActivityAt: m.createdAt },
+  [`roomIndex/${watch}`]: { ...m, lastActivityAt: SERVER_NOW },
 });
 
 // Open room, in the order the app writes
 await allow('create open room, secret link, lobby entry', 'PATCH', '', openRoom('AAAA', 'wA'));
-await allow('stamp + activity + spectator copy', 'PATCH', '', { 'rooms/AAAA/stamps/s1': stamp, 'roomIndex/wA/lastActivityAt': now, 'watch/wA/stamps/s1': copy(stamp) });
+await allow('stamp + activity + spectator copy', 'PATCH', '', { 'rooms/AAAA/stamps/s1': stamp, 'roomIndex/wA/lastActivityAt': SERVER_NOW, 'watch/wA/stamps/s1': copy(stamp) });
 await canRead('lobby list', 'roomIndex');
 await canRead('spectator copy', 'watch/wA');
 await cannotRead('one secret link', 'watchCode/wA');
@@ -44,7 +47,7 @@ await allow('first edit keeps the original', 'PATCH', '', {
   'watch/wA/stamps/s1': copy({ ...stamp, athlete: '215' }),
 });
 await allow('second edit, original untouched', 'PATCH', '', { 'rooms/AAAA/stamps/s1/athlete': '216', 'watch/wA/stamps/s1/athlete': '216' });
-await allow('edit index activity', 'PUT', 'roomIndex/wA/lastActivityAt', now);
+await allow('edit index activity', 'PUT', 'roomIndex/wA/lastActivityAt', SERVER_NOW);
 await allow('rename room + index', 'PATCH', '', { 'rooms/AAAA/meta/name': 'Renamed', 'roomIndex/wA/name': 'Renamed' });
 await allow('split timer', 'PUT', 'rooms/AAAA/meta/splitsEnabled', true);
 await allow('import roster', 'PATCH', '', { 'rooms/AAAA/roster/214': '214', 'rooms/AAAA/roster/anne': 'Anne' });
@@ -65,7 +68,8 @@ await allow('give it a public id, entry and copy', 'PATCH', '', {
 
 // Lobby query: the database returns only rooms active since the cutoff
 const cutoff = now - 3 * 24 * 60 * 60 * 1000;
-await allow('create a room idle for 10 days', 'PATCH', '', openRoom('DDDD', 'wD', { ...meta, createdAt: now - 10 * 24 * 60 * 60 * 1000 }));
+const tenDaysAgo = now - 10 * 24 * 60 * 60 * 1000;
+await seed('', { ...openRoom('DDDD', 'wD', { ...meta, createdAt: tenDaysAgo }), 'roomIndex/wD/lastActivityAt': tenDaysAgo }); // a room idle for 10 days
 const lobbyQuery = `roomIndex?orderBy=%22lastActivityAt%22&startAt=${cutoff}`;
 await canRead('lobby query for recent rooms', lobbyQuery);
 const recent = await (await fetch(`http://${host}/roomIndex.json?ns=${ns}&orderBy=%22lastActivityAt%22&startAt=${cutoff}`)).json();
@@ -78,7 +82,7 @@ const team = { name: 'Team', createdAt: now, deleted: false, indexId: 'id1' };
 const teamRoom = { name: 'Team room', createdAt: now, deleted: false };
 await allow('create team + public entry', 'PATCH', '', { 'teams/TTTTTT/meta': team, 'teamIndex/id1': { name: 'Team', createdAt: now, deleted: false } });
 await allow('create team room + team entry', 'PATCH', '', { 'rooms/RRRRRRRR/meta': { ...teamRoom, team: 'TTTTTT' }, 'teams/TTTTTT/rooms/RRRRRRRR': teamRoom });
-await allow('team room stamp + activity', 'PATCH', '', { 'rooms/RRRRRRRR/stamps/s1': stamp, 'teams/TTTTTT/rooms/RRRRRRRR/lastActivityAt': now });
+await allow('team room stamp + activity', 'PATCH', '', { 'rooms/RRRRRRRR/stamps/s1': stamp, 'teams/TTTTTT/rooms/RRRRRRRR/lastActivityAt': SERVER_NOW });
 await canRead('team room by code', 'rooms/RRRRRRRR');
 await allow('rename team room', 'PATCH', '', { 'rooms/RRRRRRRR/meta/name': 'R2', 'teams/TTTTTT/rooms/RRRRRRRR/name': 'R2' });
 await allow('delete team room', 'PATCH', '', { 'rooms/RRRRRRRR/meta/deleted': true, 'teams/TTTTTT/rooms/RRRRRRRR/deleted': true });
@@ -113,6 +117,10 @@ await deny('index name that differs from the room', 'PUT', 'roomIndex/wB/name', 
 await deny('mark index deleted, room not deleted', 'PUT', 'roomIndex/wB/deleted', true);
 await deny('mark index hidden, room not hidden', 'PUT', 'roomIndex/wB/resultsHidden', true);
 await deny('far-future lastActivityAt', 'PUT', 'roomIndex/wB/lastActivityAt', future);
+await deny('backdate lastActivityAt to hide a room from the lobby', 'PUT', 'roomIndex/wB/lastActivityAt', 0);
+await deny('lastActivityAt from the phone clock, even a current one', 'PUT', 'roomIndex/wB/lastActivityAt', Date.now());
+await deny('backdate a team room entry', 'PUT', 'teams/TTTTTT/rooms/RRRRRRRR/lastActivityAt', 0);
+await allow('lastActivityAt as server time', 'PUT', 'roomIndex/wB/lastActivityAt', SERVER_NOW);
 await deny('far-future room createdAt', 'PATCH', '', openRoom('CCCC', 'wC', { ...meta, createdAt: future }));
 await deny('far-future team createdAt', 'PUT', 'teamIndex/id3', { name: 'X', createdAt: future, deleted: false });
 await deny('team entry for a room not in the team', 'PUT', 'teams/OLDOLD/rooms/BBBB', meta);

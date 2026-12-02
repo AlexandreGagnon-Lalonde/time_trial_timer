@@ -57,7 +57,7 @@
         "createdAt": { ".validate": "newData.isNumber() && newData.val() <= now + 60000" },
         "deleted": { ".validate": "newData.isBoolean() && newData.val() === (newData.parent().parent().parent().child('rooms/' + newData.parent().parent().parent().child('watchCode/' + $watch).val() + '/meta/deleted').val() === true)" },
         "resultsHidden": { ".validate": "newData.isBoolean() && newData.val() === (newData.parent().parent().parent().child('rooms/' + newData.parent().parent().parent().child('watchCode/' + $watch).val() + '/meta/resultsHidden').val() === true)" },
-        "lastActivityAt": { ".validate": "newData.isNumber() && newData.val() <= now + 60000" },
+        "lastActivityAt": { ".validate": "newData.isNumber() && newData.val() === now" },
         "$other": { ".validate": false }
       }
     },
@@ -113,7 +113,7 @@
             "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60 && newData.val() === newData.parent().parent().parent().parent().parent().child('rooms/' + $code + '/meta/name').val()" },
             "createdAt": { ".validate": "newData.isNumber() && newData.val() <= now + 60000" },
             "deleted": { ".validate": "newData.isBoolean() && newData.val() === (newData.parent().parent().parent().parent().parent().child('rooms/' + $code + '/meta/deleted').val() === true)" },
-            "lastActivityAt": { ".validate": "newData.isNumber() && newData.val() <= now + 60000" },
+            "lastActivityAt": { ".validate": "newData.isNumber() && newData.val() === now" },
             "$other": { ".validate": false }
           }
         }

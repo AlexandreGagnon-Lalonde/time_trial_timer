@@ -55,6 +55,11 @@ function releaseDb() {
   if (!state.room) disconnectDb();
 }
 
+// The database fills this in with its own clock when the write lands. Used for
+// lastActivityAt, which the rules accept only as server time, so nobody can
+// backdate a room out of the lobby.
+const SERVER_NOW = { '.sv': 'timestamp' };
+
 // A multi-path update entry that only exists when its path does.
 const maybe = (path, value) => (path ? { [path]: value } : {});
 
@@ -567,7 +572,7 @@ function createRoomNamed(name) {
         [`rooms/${code}/meta`]: { ...entry, watchId },
         [`watchCode/${watchId}`]: code,
         // lastActivityAt from the start: the lobby query only sees entries with it
-        [`roomIndex/${watchId}`]: { ...entry, lastActivityAt: createdAt },
+        [`roomIndex/${watchId}`]: { ...entry, lastActivityAt: SERVER_NOW },
       }).then(() => goToTimer(code, name));
     })
     .catch(err => { releaseDb(); alert('Could not create room: ' + err.message); });
@@ -1071,7 +1076,7 @@ function logStamp(type) {
   // copy, which holds names and times only.
   db.ref().update({
     [`rooms/${state.room}/stamps/${key}`]: rec,
-    ...maybe(indexPath() && `${indexPath()}/lastActivityAt`, rec.epoch_ms),
+    ...maybe(indexPath() && `${indexPath()}/lastActivityAt`, SERVER_NOW),
     ...maybe(state.roomWatch && `watch/${state.roomWatch}/stamps/${key}`, { type, epoch_ms: rec.epoch_ms, athlete: rec.athlete }),
   }).catch(() => {
     // Refused by the database: keep the time on screen so it can be noted by
@@ -1632,7 +1637,7 @@ function saveEdit() {
     ...maybe(changed && !stamp.original && `${path}/original`, original),
     ...maybe(state.roomWatch && `watch/${state.roomWatch}/stamps/${key}`, { type: stamp.type, epoch_ms: stamp.epoch_ms, athlete: edit.athlete }),
   }).catch(notSaved('The edit'));
-  if (indexPath()) db.ref(`${indexPath()}/lastActivityAt`).set(editedAt).catch(() => {}); // lobby ordering only
+  if (indexPath()) db.ref(`${indexPath()}/lastActivityAt`).set(SERVER_NOW).catch(() => {}); // lobby ordering only
   closeEditSheet();
 }
 
